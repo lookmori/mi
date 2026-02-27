@@ -1,298 +1,139 @@
 'use client';
 
-import { useEffect, useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import FileList from '@/components/FileList';
-import UploadForm from '@/components/UploadForm';
-import FilePreview from '@/components/FilePreview';
-import ConfirmDialog from '@/components/ConfirmDialog';
-import { LogOut, RefreshCw, Cloud, Search, ChevronLeft, ChevronRight } from 'lucide-react';
-
-interface FileItem {
-  name: string;
-  size: number;
-  lastModified: Date;
-}
-
-const ITEMS_PER_PAGE = 10;
+import { Cloud, LogOut, FileText, GitBranch, Code } from 'lucide-react';
 
 export default function DashboardPage() {
-  const [files, setFiles] = useState<FileItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [currentPage, setCurrentPage] = useState(1);
-  const [previewFile, setPreviewFile] = useState<string | null>(null);
-  const [deleteConfirm, setDeleteConfirm] = useState<{ show: boolean; fileName: string }>({
-    show: false,
-    fileName: '',
-  });
   const router = useRouter();
-
-  const filteredFiles = useMemo(() => {
-    if (!searchQuery) return files;
-    return files.filter(file => 
-      file.name.toLowerCase().includes(searchQuery.toLowerCase())
-    );
-  }, [files, searchQuery]);
-
-  const totalPages = Math.ceil(filteredFiles.length / ITEMS_PER_PAGE);
-  const paginatedFiles = useMemo(() => {
-    const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
-    return filteredFiles.slice(startIndex, startIndex + ITEMS_PER_PAGE);
-  }, [filteredFiles, currentPage]);
-
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchQuery]);
-
-  const fetchFiles = async () => {
-    try {
-      const res = await fetch('/api/files');
-      const data = await res.json();
-      
-      if (res.ok) {
-        setFiles(data.files);
-      }
-    } catch (error) {
-      console.error('获取文件列表失败:', error);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchFiles();
-  }, []);
-
-  const handleRefresh = () => {
-    setRefreshing(true);
-    fetchFiles();
-  };
 
   const handleLogout = async () => {
     await fetch('/api/auth', { method: 'DELETE' });
     router.push('/login');
   };
 
-  const handleDelete = (fileName: string) => {
-    setDeleteConfirm({ show: true, fileName });
-  };
-
-  const confirmDelete = async () => {
-    const fileName = deleteConfirm.fileName;
-    setDeleteConfirm({ show: false, fileName: '' });
-
-    try {
-      const res = await fetch(`/api/files?name=${encodeURIComponent(fileName)}`, {
-        method: 'DELETE',
-      });
-
-      if (res.ok) {
-        fetchFiles();
-      } else {
-        alert('删除失败');
-      }
-    } catch (error) {
-      alert('网络错误');
-    }
-  };
-
-  const cancelDelete = () => {
-    setDeleteConfirm({ show: false, fileName: '' });
-  };
-
-  const handleDownload = async (fileName: string) => {
-    try {
-      const res = await fetch(`/api/download?name=${encodeURIComponent(fileName)}`);
-      
-      if (res.ok) {
-        const blob = await res.blob();
-        const url = window.URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = fileName;
-        document.body.appendChild(a);
-        a.click();
-        window.URL.revokeObjectURL(url);
-        document.body.removeChild(a);
-      } else {
-        alert('下载失败');
-      }
-    } catch (error) {
-      alert('网络错误');
-    }
-  };
-
-  const handlePreview = (fileName: string) => {
-    setPreviewFile(fileName);
-  };
-
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600 mx-auto"></div>
-          <p className="mt-4 text-gray-600">加载中...</p>
-        </div>
-      </div>
-    );
-  }
+  const features = [
+    {
+      title: '文件管理',
+      description: '上传、下载、预览和管理您的 MinIO 文件',
+      icon: Cloud,
+      color: 'from-blue-500 to-blue-600',
+      href: '/files',
+    },
+    {
+      title: '思维导图',
+      description: '创建和编辑思维导图，整理您的想法',
+      icon: GitBranch,
+      color: 'from-purple-500 to-purple-600',
+      href: '/mindmap',
+    },
+    {
+      title: 'Markdown 编辑器',
+      description: '使用 Monaco Editor 编写和预览 Markdown',
+      icon: Code,
+      color: 'from-green-500 to-green-600',
+      href: '/editor',
+    },
+  ];
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <nav className="bg-white shadow-sm">
+    <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100">
+      <nav className="bg-white shadow-sm border-b">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between items-center h-16">
             <div className="flex items-center">
-              <Cloud className="h-8 w-8 text-indigo-600 mr-3" />
-              <h1 className="text-xl font-bold text-gray-900">MinIO 文件管理器</h1>
+              <FileText className="h-8 w-8 text-indigo-600 mr-3" />
+              <h1 className="text-xl font-bold text-gray-900">工作台</h1>
             </div>
-            <div className="flex items-center space-x-4">
-              <button
-                onClick={handleRefresh}
-                disabled={refreshing}
-                className="inline-flex items-center px-3 py-2 border border-gray-300 shadow-sm text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50"
-              >
-                <RefreshCw className={`h-4 w-4 mr-2 ${refreshing ? 'animate-spin' : ''}`} />
-                刷新
-              </button>
-              <button
-                onClick={handleLogout}
-                className="inline-flex items-center px-3 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
-              >
-                <LogOut className="h-4 w-4 mr-2" />
-                退出登录
-              </button>
-            </div>
+            <button
+              onClick={handleLogout}
+              className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-lg text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transition-colors"
+            >
+              <LogOut className="h-4 w-4 mr-2" />
+              退出登录
+            </button>
           </div>
         </div>
       </nav>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          <div className="lg:col-span-1">
-            <UploadForm onUploadSuccess={fetchFiles} />
-          </div>
-          
-          <div className="lg:col-span-2">
-            <div className="mb-4 flex items-center justify-between">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+        <div className="text-center mb-12">
+          <h2 className="text-4xl font-bold text-gray-900 mb-4">
+            欢迎回来，lookmori
+          </h2>
+          <p className="text-lg text-gray-600">
+            选择一个功能开始工作
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+          {features.map((feature) => {
+            const Icon = feature.icon;
+            return (
+              <button
+                key={feature.href}
+                onClick={() => router.push(feature.href)}
+                className="group relative bg-white rounded-2xl shadow-lg hover:shadow-2xl transition-all duration-300 overflow-hidden transform hover:-translate-y-1"
+              >
+                <div className={`absolute inset-0 bg-gradient-to-br ${feature.color} opacity-0 group-hover:opacity-10 transition-opacity`} />
+                
+                <div className="p-8">
+                  <div className={`inline-flex p-4 rounded-xl bg-gradient-to-br ${feature.color} mb-6`}>
+                    <Icon className="h-8 w-8 text-white" />
+                  </div>
+                  
+                  <h3 className="text-2xl font-bold text-gray-900 mb-3">
+                    {feature.title}
+                  </h3>
+                  
+                  <p className="text-gray-600 leading-relaxed">
+                    {feature.description}
+                  </p>
+                  
+                  <div className="mt-6 flex items-center text-indigo-600 font-medium group-hover:translate-x-2 transition-transform">
+                    开始使用
+                    <svg className="ml-2 h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                    </svg>
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="mt-16 bg-white rounded-xl shadow-md p-8">
+          <h3 className="text-xl font-bold text-gray-900 mb-4">快速提示</h3>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div className="flex items-start">
+              <div className="flex-shrink-0 bg-blue-100 rounded-lg p-2 mr-3">
+                <Cloud className="h-5 w-5 text-blue-600" />
+              </div>
               <div>
-                <h2 className="text-2xl font-bold text-gray-900">文件列表</h2>
-                <p className="text-sm text-gray-600 mt-1">
-                  共 {filteredFiles.length} 个文件
-                  {searchQuery && ` (从 ${files.length} 个文件中筛选)`}
-                </p>
+                <h4 className="font-semibold text-gray-900 mb-1">文件管理</h4>
+                <p className="text-sm text-gray-600">支持搜索、分页和在线预览 txt/md 文件</p>
               </div>
             </div>
-
-            <div className="mb-4">
-              <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                  <Search className="h-5 w-5 text-gray-400" />
-                </div>
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="搜索文件名..."
-                  className="block w-full pl-10 pr-3 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
-                />
+            <div className="flex items-start">
+              <div className="flex-shrink-0 bg-purple-100 rounded-lg p-2 mr-3">
+                <GitBranch className="h-5 w-5 text-purple-600" />
+              </div>
+              <div>
+                <h4 className="font-semibold text-gray-900 mb-1">思维导图</h4>
+                <p className="text-sm text-gray-600">可视化整理思路，支持导出和保存</p>
               </div>
             </div>
-
-            <FileList
-              files={paginatedFiles}
-              onDelete={handleDelete}
-              onDownload={handleDownload}
-              onPreview={handlePreview}
-            />
-
-            {totalPages > 1 && (
-              <div className="mt-4 flex items-center justify-between bg-white px-4 py-3 rounded-lg shadow">
-                <div className="flex-1 flex justify-between sm:hidden">
-                  <button
-                    onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                    disabled={currentPage === 1}
-                    className="relative inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    上一页
-                  </button>
-                  <button
-                    onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                    disabled={currentPage === totalPages}
-                    className="ml-3 relative inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    下一页
-                  </button>
-                </div>
-                <div className="hidden sm:flex-1 sm:flex sm:items-center sm:justify-between">
-                  <div>
-                    <p className="text-sm text-gray-700">
-                      显示第 <span className="font-medium">{(currentPage - 1) * ITEMS_PER_PAGE + 1}</span> 到{' '}
-                      <span className="font-medium">
-                        {Math.min(currentPage * ITEMS_PER_PAGE, filteredFiles.length)}
-                      </span>{' '}
-                      条，共 <span className="font-medium">{filteredFiles.length}</span> 条
-                    </p>
-                  </div>
-                  <div>
-                    <nav className="relative z-0 inline-flex rounded-md shadow-sm -space-x-px">
-                      <button
-                        onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                        disabled={currentPage === 1}
-                        className="relative inline-flex items-center px-2 py-2 rounded-l-md border border-gray-300 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        <ChevronLeft className="h-5 w-5" />
-                      </button>
-                      {Array.from({ length: totalPages }, (_, i) => i + 1).map(page => (
-                        <button
-                          key={page}
-                          onClick={() => setCurrentPage(page)}
-                          className={`relative inline-flex items-center px-4 py-2 border text-sm font-medium ${
-                            page === currentPage
-                              ? 'z-10 bg-indigo-50 border-indigo-500 text-indigo-600'
-                              : 'bg-white border-gray-300 text-gray-500 hover:bg-gray-50'
-                          }`}
-                        >
-                          {page}
-                        </button>
-                      ))}
-                      <button
-                        onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                        disabled={currentPage === totalPages}
-                        className="relative inline-flex items-center px-2 py-2 rounded-r-md border border-gray-300 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        <ChevronRight className="h-5 w-5" />
-                      </button>
-                    </nav>
-                  </div>
-                </div>
+            <div className="flex items-start">
+              <div className="flex-shrink-0 bg-green-100 rounded-lg p-2 mr-3">
+                <Code className="h-5 w-5 text-green-600" />
               </div>
-            )}
+              <div>
+                <h4 className="font-semibold text-gray-900 mb-1">编辑器</h4>
+                <p className="text-sm text-gray-600">强大的 Monaco 编辑器，实时预览 Markdown</p>
+              </div>
+            </div>
           </div>
         </div>
       </main>
-
-      {previewFile && (
-        <FilePreview
-          fileName={previewFile}
-          onClose={() => setPreviewFile(null)}
-        />
-      )}
-
-      {deleteConfirm.show && (
-        <ConfirmDialog
-          title="确认删除"
-          message={`确定要删除 "${deleteConfirm.fileName}" 吗？此操作无法撤销。`}
-          confirmText="删除"
-          cancelText="取消"
-          type="danger"
-          onConfirm={confirmDelete}
-          onCancel={cancelDelete}
-        />
-      )}
     </div>
   );
 }

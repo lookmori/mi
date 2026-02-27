@@ -5,7 +5,10 @@ import { verifyToken } from './lib/auth';
 export async function middleware(request: NextRequest) {
   const token = request.cookies.get('token')?.value;
 
-  if (request.nextUrl.pathname.startsWith('/dashboard')) {
+  if (request.nextUrl.pathname.startsWith('/dashboard') ||
+      request.nextUrl.pathname.startsWith('/files') ||
+      request.nextUrl.pathname.startsWith('/mindmap') ||
+      request.nextUrl.pathname.startsWith('/editor')) {
     if (!token) {
       return NextResponse.redirect(new URL('/login', request.url));
     }
@@ -27,5 +30,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/dashboard/:path*', '/login'],
+  matcher: ['/dashboard/:path*', '/files/:path*', '/mindmap/:path*', '/editor/:path*', '/login'],
 };
