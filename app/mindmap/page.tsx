@@ -1,27 +1,14 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
-import ReactFlow, {
-  Node,
-  Edge,
-  Controls,
-  Background,
-  useNodesState,
-  useEdgesState,
-  addEdge,
-  Connection,
-  MarkerType,
-  Panel,
-} from 'reactflow';
-import 'reactflow/dist/style.css';
-import CustomNode from '@/components/CustomNode';
-import CustomEdge from '@/components/CustomEdge';
+import MindElixir from 'mind-elixir';
+import './mindmap.css';
 import FileListSidebar from '@/components/FileListSidebar';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import InputDialog from '@/components/InputDialog';
 import AlertDialog from '@/components/AlertDialog';
-import { Home, LogOut, Save, Plus, Edit3, Trash2 } from 'lucide-react';
+import { Home, LogOut, Save, Edit3 } from 'lucide-react';
 
 interface FileItem {
   name: string;
@@ -29,21 +16,19 @@ interface FileItem {
   lastModified: Date;
 }
 
-interface MindMapData {
-  nodes: Node[];
-  edges: Edge[];
-}
-
-const nodeTypes = {
-  custom: CustomNode,
-};
-
-const edgeTypes = {
-  custom: CustomEdge,
+const defaultData = {
+  nodeData: {
+    id: 'root',
+    topic: '中心主题',
+    root: true,
+    children: [],
+  },
 };
 
 export default function MindMapPage() {
   const router = useRouter();
+  const mindRef = useRef<HTMLDivElement>(null);
+  const mindInstanceRef = useRef<any>(null);
   const [files, setFiles] = useState<FileItem[]>([]);
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
   const [currentFileName, setCurrentFileName] = useState<string>('未命名思维导图.json');
@@ -61,57 +46,53 @@ export default function MindMapPage() {
     fileName: '',
   });
 
-  const [nodes, setNodes, onNodesChange] = useNodesState([
-    {
-      id: '1',
-      type: 'custom',
-      data: { 
-        label: '中心主题',
-        isRoot: true,
-        onLabelChange: handleNodeLabelChange,
-      },
-      position: { x: 400, y: 300 },
-    },
-  ]);
-
-  const [edges, setEdges, onEdgesChange] = useEdgesState([]);
-
-  function handleNodeLabelChange(nodeId: string, newLabel: string) {
-    setNodes((nds) =>
-      nds.map((node) => {
-        if (node.id === nodeId) {
-          return {
-            ...node,
-            data: {
-              ...node.data,
-              label: newLabel,
-            },
-          };
-        }
-        return node;
-      })
-    );
-  }
-
-  function handleEdgeLabelChange(edgeId: string, newLabel: string) {
-    setEdges((eds) =>
-      eds.map((edge) => {
-        if (edge.id === edgeId) {
-          return {
-            ...edge,
-            data: {
-              ...edge.data,
-              label: newLabel,
-            },
-          };
-        }
-        return edge;
-      })
-    );
-  }
-
   useEffect(() => {
     fetchFiles();
+  }, []);
+
+  useEffect(() => {
+    if (mindRef.current && !mindInstanceRef.current) {
+      const options = {
+        el: mindRef.current,
+        direction: MindElixir.RIGHT,
+        data: defaultData,
+        draggable: true,
+        contextMenu: true,
+        toolBar: true,
+        nodeMenu: true,
+        keypress: true,
+        overflowHidden: false,
+        mainLinkStyle: 2,
+        subLinkStyle: 2,
+        theme: {
+          name: 'custom',
+          palette: ['#667eea', '#764ba2', '#f093fb', '#4facfe', '#43e97b'],
+          cssVar: {
+            '--main-color': '#667eea',
+            '--main-bgcolor': '#ffffff',
+            '--color': '#333333',
+            '--bgcolor': '#f9fafb',
+            '--panel-color': '#ffffff',
+            '--panel-bgcolor': '#f3f4f6',
+          },
+        },
+      } as any;
+
+      const mind = new MindElixir(options);
+      mind.init(defaultData);
+      mindInstanceRef.current = mind;
+
+      // 添加快捷键提示
+      console.log('快捷键：');
+      console.log('Tab - 添加子主题');
+      console.log('Enter - 添加兄弟主题');
+      console.log('F2 - 编辑主题');
+      console.log('Delete - 删除主题');
+    }
+
+    return () => {
+      // 清理
+    };
   }, []);
 
   const fetchFiles = async () => {
@@ -132,19 +113,9 @@ export default function MindMapPage() {
   };
 
   const handleNewFile = () => {
-    setNodes([
-      {
-        id: '1',
-        type: 'custom',
-        data: { 
-          label: '中心主题',
-          isRoot: true,
-          onLabelChange: handleNodeLabelChange,
-        },
-        position: { x: 400, y: 300 },
-      },
-    ]);
-    setEdges([]);
+    if (mindInstanceRef.current) {
+      mindInstanceRef.current.init(defaultData);
+    }
     setCurrentFileName('未命名思维导图.json');
     setSelectedFile(null);
   };
@@ -156,23 +127,9 @@ export default function MindMapPage() {
       });
       const data = await res.json();
       if (res.ok) {
-        const mindMapData: MindMapData = data.content;
-        const loadedNodes = (mindMapData.nodes || []).map(node => ({
-          ...node,
-          data: {
-            ...node.data,
-            onLabelChange: handleNodeLabelChange,
-          },
-        }));
-        const loadedEdges = (mindMapData.edges || []).map(edge => ({
-          ...edge,
-          data: {
-            ...edge.data,
-            onLabelChange: handleEdgeLabelChange,
-          },
-        }));
-        setNodes(loadedNodes);
-        setEdges(loadedEdges);
+        if (mindInstanceRef.current) {
+          mindInstanceRef.current.init(data.content);
+        }
         setCurrentFileName(fileName);
         setSelectedFile(fileName);
       } else {
@@ -235,8 +192,10 @@ export default function MindMapPage() {
   const confirmSave = async (fileName: string) => {
     setShowSaveDialog(false);
 
+    if (!mindInstanceRef.current) return;
+
     try {
-      const mindMapData: MindMapData = { nodes, edges };
+      const mindMapData = mindInstanceRef.current.getData();
       const res = await fetch('/api/mindmap', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -288,8 +247,13 @@ export default function MindMapPage() {
       return;
     }
 
+    if (!mindInstanceRef.current) {
+      setIsEditingFileName(false);
+      return;
+    }
+
     try {
-      const mindMapData: MindMapData = { nodes, edges };
+      const mindMapData = mindInstanceRef.current.getData();
       const saveRes = await fetch('/api/mindmap', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -315,13 +279,6 @@ export default function MindMapPage() {
         setCurrentFileName(editingFileName);
         setSelectedFile(editingFileName);
         fetchFiles();
-      } else {
-        setAlertDialog({
-          show: true,
-          title: '警告',
-          message: '新文件已创建，但删除旧文件失败',
-          type: 'warning',
-        });
       }
     } catch (error) {
       setAlertDialog({
@@ -333,52 +290,6 @@ export default function MindMapPage() {
     } finally {
       setIsEditingFileName(false);
     }
-  };
-
-  const onConnect = useCallback(
-    (params: Connection) =>
-      setEdges((eds) =>
-        addEdge(
-          {
-            ...params,
-            type: 'custom',
-            animated: true,
-            style: { stroke: '#9CA3AF', strokeWidth: 2 },
-            markerEnd: {
-              type: MarkerType.ArrowClosed,
-              color: '#9CA3AF',
-            },
-            data: {
-              label: '',
-              onLabelChange: handleEdgeLabelChange,
-            },
-          },
-          eds
-        )
-      ),
-    [setEdges]
-  );
-
-  const addNode = () => {
-    const newNode: Node = {
-      id: `${Date.now()}`,
-      type: 'custom',
-      data: { 
-        label: '新主题',
-        isRoot: false,
-        onLabelChange: handleNodeLabelChange,
-      },
-      position: {
-        x: Math.random() * 500 + 200,
-        y: Math.random() * 400 + 100,
-      },
-    };
-    setNodes((nds) => [...nds, newNode]);
-  };
-
-  const deleteSelectedElements = () => {
-    setNodes((nds) => nds.filter((node) => !node.selected));
-    setEdges((eds) => eds.filter((edge) => !edge.selected));
   };
 
   return (
@@ -456,37 +367,15 @@ export default function MindMapPage() {
           title="思维导图列表"
         />
 
-        <div className="flex-1 relative">
-          <ReactFlow
-            nodes={nodes}
-            edges={edges}
-            onNodesChange={onNodesChange}
-            onEdgesChange={onEdgesChange}
-            onConnect={onConnect}
-            nodeTypes={nodeTypes}
-            edgeTypes={edgeTypes}
-            fitView
-            attributionPosition="bottom-left"
-          >
-            <Background color="#e5e7eb" gap={16} />
-            <Controls />
-            <Panel position="top-right" className="bg-white rounded-lg shadow-md p-2 space-y-2">
-              <button
-                onClick={addNode}
-                className="flex items-center w-full px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors"
-              >
-                <Plus className="h-4 w-4 mr-2" />
-                添加节点
-              </button>
-              <button
-                onClick={deleteSelectedElements}
-                className="flex items-center w-full px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors"
-              >
-                <Trash2 className="h-4 w-4 mr-2" />
-                删除选中
-              </button>
-            </Panel>
-          </ReactFlow>
+        <div className="flex-1 relative bg-white overflow-hidden">
+          <div 
+            ref={mindRef} 
+            className="w-full h-full"
+            style={{
+              position: 'relative',
+              overflow: 'hidden',
+            }}
+          />
         </div>
       </div>
 
