@@ -19,9 +19,30 @@ export async function POST(request: NextRequest) {
       15 * 60
     );
 
+    // 如果配置了公网访问地址，替换URL中的endpoint
+    const publicEndpoint = process.env.MINIO_PUBLIC_ENDPOINT;
+    const publicPort = process.env.MINIO_PUBLIC_PORT;
+    const publicUseSSL = process.env.MINIO_PUBLIC_USE_SSL === 'true';
+    
+    let finalUrl = presignedUrl;
+    
+    if (publicEndpoint) {
+      const internalEndpoint = process.env.MINIO_ENDPOINT || 'localhost';
+      const internalPort = process.env.MINIO_PORT || '9000';
+      const internalUseSSL = process.env.MINIO_USE_SSL === 'true';
+      
+      const internalProtocol = internalUseSSL ? 'https' : 'http';
+      const publicProtocol = publicUseSSL ? 'https' : 'http';
+      
+      const internalHost = `${internalProtocol}://${internalEndpoint}:${internalPort}`;
+      const publicHost = `${publicProtocol}://${publicEndpoint}:${publicPort}`;
+      
+      finalUrl = presignedUrl.replace(internalHost, publicHost);
+    }
+
     return NextResponse.json({ 
       success: true, 
-      uploadUrl: presignedUrl,
+      uploadUrl: finalUrl,
       fileName 
     });
   } catch (error: any) {

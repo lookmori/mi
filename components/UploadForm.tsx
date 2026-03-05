@@ -47,22 +47,8 @@ export default function UploadForm({ onUploadSuccess }: UploadFormProps) {
         i === index ? { ...f, status: 'uploading', progress: 0 } : f
       ));
 
-      // 获取预签名URL
-      const presignedRes = await fetch('/api/upload/presigned', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
-          fileName: file.name,
-          fileSize: file.size 
-        }),
-      });
-
-      if (!presignedRes.ok) {
-        const data = await presignedRes.json();
-        throw new Error(data.error || '获取上传链接失败');
-      }
-
-      const { uploadUrl } = await presignedRes.json();
+      // 使用代理API上传
+      const uploadUrl = `/api/upload/proxy?fileName=${encodeURIComponent(file.name)}`;
 
       // 使用XMLHttpRequest上传以跟踪进度
       await new Promise<void>((resolve, reject) => {

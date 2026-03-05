@@ -11,6 +11,10 @@
     "app/api/upload/presigned/route.ts": {
       "maxDuration": 10,
       "memory": 256
+    },
+    "app/api/upload/proxy/route.ts": {
+      "maxDuration": 300,
+      "memory": 1024
     }
   },
   "rewrites": [
