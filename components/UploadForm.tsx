@@ -14,7 +14,9 @@ interface FileWithProgress {
   error?: string;
 }
 
+const CHUNK_SIZE = 5 * 1024 * 1024; // 5MB per chunk
 const MAX_FILE_SIZE = 500 * 1024 * 1024; // 500MB max
+const DIRECT_UPLOAD_THRESHOLD = 10 * 1024 * 1024; // 10MB以下使用简单上传
 
 export default function UploadForm({ onUploadSuccess }: UploadFormProps) {
   const [files, setFiles] = useState<FileWithProgress[]>([]);
@@ -47,52 +49,167 @@ export default function UploadForm({ onUploadSuccess }: UploadFormProps) {
         i === index ? { ...f, status: 'uploading', progress: 0 } : f
       ));
 
-      // 使用代理API上传
-      const uploadUrl = `/api/upload/proxy?fileName=${encodeURIComponent(file.name)}`;
+      // 小文件使用简单上传
+      if (file.size <= DIRECT_UPLOAD_THRESHOLD) {
+        return await uploadSmallFile(file, index);
+      }
 
-      // 使用XMLHttpRequest上传以跟踪进度
-      await new Promise<void>((resolve, reject) => {
-        const xhr = new XMLHttpRequest();
+      // 大文件使用分片上传
+      return await uploadLargeFile(file, index);
+    } catch (error: any) {
+      setFiles(prev => prev.map((f, i) => 
+        i === index ? { ...f, status: 'error', error: error.message } : f
+      ));
+      return false;
+    }
+  };
 
-        xhr.upload.addEventListener('progress', (e) => {
-          if (e.lengthComputable) {
-            const progress = Math.round((e.loaded / e.total) * 100);
-            setFiles(prev => prev.map((f, i) => 
-              i === index ? { ...f, progress } : f
-            ));
-          }
-        });
+  const uploadSmallFile = async (file: File, index: number) => {
+    // 获取预签名URL
+    const presignedRes = await fetch('/api/upload/presigned', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ 
+        fileName: file.name,
+        fileSize: file.size 
+      }),
+    });
 
-        xhr.addEventListener('load', () => {
-          if (xhr.status === 200) {
-            resolve();
-          } else {
-            reject(new Error(`上传失败: ${xhr.status}`));
-          }
-        });
+    if (!presignedRes.ok) {
+      const data = await presignedRes.json();
+      throw new Error(data.error || '获取上传链接失败');
+    }
 
-        xhr.addEventListener('error', () => {
-          reject(new Error('网络错误'));
-        });
+    const { uploadUrl } = await presignedRes.json();
 
-        xhr.addEventListener('abort', () => {
-          reject(new Error('上传已取消'));
-        });
+    // 使用XMLHttpRequest上传以跟踪进度
+    await new Promise<void>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
 
-        xhr.open('PUT', uploadUrl);
-        xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
-        xhr.send(file);
+      xhr.upload.addEventListener('progress', (e) => {
+        if (e.lengthComputable) {
+          const progress = Math.round((e.loaded / e.total) * 100);
+          setFiles(prev => prev.map((f, i) => 
+            i === index ? { ...f, progress } : f
+          ));
+        }
       });
+
+      xhr.addEventListener('load', () => {
+        if (xhr.status === 200) {
+          resolve();
+        } else {
+          reject(new Error(`上传失败: ${xhr.status}`));
+        }
+      });
+
+      xhr.addEventListener('error', () => {
+        reject(new Error('网络错误'));
+      });
+
+      xhr.addEventListener('abort', () => {
+        reject(new Error('上传已取消'));
+      });
+
+      xhr.open('PUT', uploadUrl);
+      xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
+      xhr.send(file);
+    });
+
+    setFiles(prev => prev.map((f, i) => 
+      i === index ? { ...f, progress: 100, status: 'success' } : f
+    ));
+    return true;
+  };
+
+  const uploadLargeFile = async (file: File, index: number) => {
+    const totalChunks = Math.ceil(file.size / CHUNK_SIZE);
+    let uploadedChunks = 0;
+
+    try {
+      // 上传每个分片
+      for (let partNumber = 1; partNumber <= totalChunks; partNumber++) {
+        const start = (partNumber - 1) * CHUNK_SIZE;
+        const end = Math.min(start + CHUNK_SIZE, file.size);
+        const chunk = file.slice(start, end);
+
+        // 获取分片上传URL
+        const urlRes = await fetch('/api/upload/multipart/init', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ 
+            fileName: file.name,
+            partNumber,
+            totalParts: totalChunks
+          }),
+        });
+
+        if (!urlRes.ok) {
+          throw new Error('获取分片上传链接失败');
+        }
+
+        const { uploadUrl } = await urlRes.json();
+
+        // 上传分片
+        await new Promise<void>((resolve, reject) => {
+          const xhr = new XMLHttpRequest();
+
+          xhr.addEventListener('load', () => {
+            if (xhr.status === 200) {
+              resolve();
+            } else {
+              reject(new Error(`上传分片失败: ${xhr.status}`));
+            }
+          });
+
+          xhr.addEventListener('error', () => {
+            reject(new Error('网络错误'));
+          });
+
+          xhr.open('PUT', uploadUrl);
+          xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+          xhr.send(chunk);
+        });
+
+        uploadedChunks++;
+
+        // 更新进度
+        const progress = Math.round((uploadedChunks / totalChunks) * 100);
+        setFiles(prev => prev.map((f, i) => 
+          i === index ? { ...f, progress } : f
+        ));
+      }
+
+      // 完成分片上传
+      const completeRes = await fetch('/api/upload/multipart/complete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ 
+          fileName: file.name,
+          totalParts: totalChunks
+        }),
+      });
+
+      if (!completeRes.ok) {
+        throw new Error('完成上传失败');
+      }
 
       setFiles(prev => prev.map((f, i) => 
         i === index ? { ...f, progress: 100, status: 'success' } : f
       ));
       return true;
     } catch (error: any) {
-      setFiles(prev => prev.map((f, i) => 
-        i === index ? { ...f, status: 'error', error: error.message } : f
-      ));
-      return false;
+      // 上传失败，清理临时文件
+      await fetch('/api/upload/multipart/abort', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ 
+          fileName: file.name,
+          totalParts: totalChunks
+        }),
+      }).catch(() => {});
+
+      throw error;
     }
   };
 
@@ -157,7 +274,7 @@ export default function UploadForm({ onUploadSuccess }: UploadFormProps) {
       <div className="space-y-4">
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-2">
-            选择文件（支持多文件上传，单个文件最大500MB）
+            选择文件（支持多文件上传，大于10MB自动分片上传）
           </label>
           <input
             ref={fileInputRef}
