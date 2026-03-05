@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { minioClient, BUCKET_NAME } from '@/lib/minio';
 
-const MAX_FILE_SIZE = 500 * 1024 * 1024; // 500MB
+const MAX_FILE_SIZE = 4 * 1024 * 1024; // 4MB (Serverless平台限制)
 
 export async function POST(request: NextRequest) {
   try {
@@ -17,7 +17,7 @@ export async function POST(request: NextRequest) {
 
     if (file.size > MAX_FILE_SIZE) {
       return NextResponse.json(
-        { error: '文件大小超过500MB限制' },
+        { error: '文件大小超过4MB，请使用分片上传' },
         { status: 413 }
       );
     }

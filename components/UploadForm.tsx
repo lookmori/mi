@@ -14,8 +14,9 @@ interface FileWithProgress {
   error?: string;
 }
 
-const CHUNK_SIZE = 5 * 1024 * 1024; // 5MB per chunk
+const CHUNK_SIZE = 1 * 1024 * 1024; // 1MB per chunk (适配Serverless平台限制)
 const MAX_FILE_SIZE = 500 * 1024 * 1024; // 500MB max
+const SMALL_FILE_THRESHOLD = 4 * 1024 * 1024; // 4MB以下直接上传
 
 export default function UploadForm({ onUploadSuccess }: UploadFormProps) {
   const [files, setFiles] = useState<FileWithProgress[]>([]);
@@ -46,8 +47,8 @@ export default function UploadForm({ onUploadSuccess }: UploadFormProps) {
     const totalChunks = Math.ceil(file.size / CHUNK_SIZE);
     
     try {
-      // 如果文件小于5MB，直接上传
-      if (file.size <= CHUNK_SIZE) {
+      // 如果文件小于4MB，直接上传
+      if (file.size <= SMALL_FILE_THRESHOLD) {
         const formData = new FormData();
         formData.append('file', file);
 
@@ -67,7 +68,7 @@ export default function UploadForm({ onUploadSuccess }: UploadFormProps) {
         return true;
       }
 
-      // 大文件分片上传
+      // 大文件分片上传（每片1MB）
       setFiles(prev => prev.map((f, i) => 
         i === index ? { ...f, status: 'uploading' } : f
       ));
@@ -172,7 +173,7 @@ export default function UploadForm({ onUploadSuccess }: UploadFormProps) {
       <div className="space-y-4">
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-2">
-            选择文件（支持多文件上传，单个文件最大500MB）
+            选择文件（支持多文件上传，大于4MB自动分片上传）
           </label>
           <input
             ref={fileInputRef}

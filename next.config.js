@@ -1,11 +1,8 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   experimental: {
-    serverActions: true,
-  },
-  api: {
-    bodyParser: {
-      sizeLimit: '500mb',
+    serverActions: {
+      bodySizeLimit: '5mb',
     },
   },
 };

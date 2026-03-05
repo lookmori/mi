@@ -1,23 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { minioClient, BUCKET_NAME } from '@/lib/minio';
-import { writeFile, readFile, unlink, mkdir } from 'fs/promises';
-import { existsSync } from 'fs';
-import { join } from 'path';
-import { tmpdir } from 'os';
 
-const TEMP_DIR = join(tmpdir(), 'minio-uploads');
-
-// 确保临时目录存在
-async function ensureTempDir() {
-  if (!existsSync(TEMP_DIR)) {
-    await mkdir(TEMP_DIR, { recursive: true });
-  }
-}
+// 使用内存存储分片信息，避免文件系统操作
+const uploadSessions = new Map<string, {
+  chunks: Map<number, Buffer>;
+  totalChunks: number;
+  fileName: string;
+}>();
 
 export async function POST(request: NextRequest) {
   try {
-    await ensureTempDir();
-
     const formData = await request.formData();
     const chunk = formData.get('chunk') as File;
     const fileName = formData.get('fileName') as string;
@@ -32,17 +24,37 @@ export async function POST(request: NextRequest) {
     }
 
     const buffer = Buffer.from(await chunk.arrayBuffer());
-    const chunkPath = join(TEMP_DIR, `${fileName}.part${chunkIndex}`);
-    
-    // 保存分片
-    await writeFile(chunkPath, buffer);
+    const sessionKey = `${fileName}-${totalChunks}`;
+
+    // 获取或创建上传会话
+    if (!uploadSessions.has(sessionKey)) {
+      uploadSessions.set(sessionKey, {
+        chunks: new Map(),
+        totalChunks,
+        fileName,
+      });
+    }
+
+    const session = uploadSessions.get(sessionKey)!;
+    session.chunks.set(chunkIndex, buffer);
 
     // 检查是否所有分片都已上传
-    const allChunksUploaded = await checkAllChunks(fileName, totalChunks);
-
-    if (allChunksUploaded) {
+    if (session.chunks.size === totalChunks) {
       // 合并所有分片
-      const mergedBuffer = await mergeChunks(fileName, totalChunks);
+      const buffers: Buffer[] = [];
+      for (let i = 0; i < totalChunks; i++) {
+        const chunkBuffer = session.chunks.get(i);
+        if (!chunkBuffer) {
+          uploadSessions.delete(sessionKey);
+          return NextResponse.json(
+            { error: `分片 ${i} 缺失` },
+            { status: 400 }
+          );
+        }
+        buffers.push(chunkBuffer);
+      }
+      
+      const mergedBuffer = Buffer.concat(buffers);
       
       // 上传到MinIO
       await minioClient.putObject(
@@ -52,8 +64,8 @@ export async function POST(request: NextRequest) {
         mergedBuffer.length
       );
 
-      // 清理临时文件
-      await cleanupChunks(fileName, totalChunks);
+      // 清理会话
+      uploadSessions.delete(sessionKey);
 
       return NextResponse.json({ 
         success: true, 
@@ -65,7 +77,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ 
       success: true, 
       chunkIndex,
-      completed: false 
+      completed: false,
+      received: session.chunks.size,
+      total: totalChunks
     });
   } catch (error: any) {
     console.error('Chunk upload error:', error);
@@ -73,40 +87,5 @@ export async function POST(request: NextRequest) {
       { error: error.message || '上传失败' },
       { status: 500 }
     );
-  }
-}
-
-async function checkAllChunks(fileName: string, totalChunks: number): Promise<boolean> {
-  for (let i = 0; i < totalChunks; i++) {
-    const chunkPath = join(TEMP_DIR, `${fileName}.part${i}`);
-    if (!existsSync(chunkPath)) {
-      return false;
-    }
-  }
-  return true;
-}
-
-async function mergeChunks(fileName: string, totalChunks: number): Promise<Buffer> {
-  const buffers: Buffer[] = [];
-  
-  for (let i = 0; i < totalChunks; i++) {
-    const chunkPath = join(TEMP_DIR, `${fileName}.part${i}`);
-    const chunkBuffer = await readFile(chunkPath);
-    buffers.push(chunkBuffer);
-  }
-  
-  return Buffer.concat(buffers);
-}
-
-async function cleanupChunks(fileName: string, totalChunks: number): Promise<void> {
-  for (let i = 0; i < totalChunks; i++) {
-    const chunkPath = join(TEMP_DIR, `${fileName}.part${i}`);
-    try {
-      if (existsSync(chunkPath)) {
-        await unlink(chunkPath);
-      }
-    } catch (error) {
-      console.error(`Failed to delete chunk ${i}:`, error);
-    }
   }
 }
