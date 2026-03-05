@@ -1,12 +1,16 @@
 {
   "functions": {
     "app/api/upload/route.ts": {
-      "maxDuration": 60,
-      "memory": 1024
+      "maxDuration": 10,
+      "memory": 512
     },
     "app/api/upload/chunk/route.ts": {
-      "maxDuration": 60,
-      "memory": 1024
+      "maxDuration": 10,
+      "memory": 512
+    },
+    "app/api/upload/presigned/route.ts": {
+      "maxDuration": 10,
+      "memory": 256
     }
   },
   "rewrites": [
