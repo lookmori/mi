@@ -2,6 +2,7 @@
 
 import { useState, useRef } from 'react';
 import { Upload, X, CheckCircle, AlertCircle } from 'lucide-react';
+import ConfirmDialog from './ConfirmDialog';
 
 interface UploadFormProps {
   onUploadSuccess: () => void;
@@ -21,6 +22,7 @@ const DIRECT_UPLOAD_THRESHOLD = 10 * 1024 * 1024; // 10MB以下使用简单上�
 export default function UploadForm({ onUploadSuccess }: UploadFormProps) {
   const [files, setFiles] = useState<FileWithProgress[]>([]);
   const [uploading, setUploading] = useState(false);
+  const [showUploadConfirm, setShowUploadConfirm] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -229,6 +231,17 @@ export default function UploadForm({ onUploadSuccess }: UploadFormProps) {
       return;
     }
 
+    // 如果文件数量较多，显示确认对话框
+    if (files.length > 5) {
+      setShowUploadConfirm(true);
+      return;
+    }
+
+    await startUpload();
+  };
+
+  const startUpload = async () => {
+    setShowUploadConfirm(false);
     setUploading(true);
 
     // 逐个上传文件，每个成功后立即刷新
@@ -394,6 +407,18 @@ export default function UploadForm({ onUploadSuccess }: UploadFormProps) {
           {uploading ? '上传中...' : '开始上传'}
         </button>
       </div>
+
+      {showUploadConfirm && (
+        <ConfirmDialog
+          title="确认上传"
+          message={`是否将 ${files.length} 个文件上传到此站点？这将从"信息素养作品汇总"上传所有文件。请仅在信任该网站时才执行此操作。`}
+          confirmText="上传"
+          cancelText="取消"
+          type="warning"
+          onConfirm={startUpload}
+          onCancel={() => setShowUploadConfirm(false)}
+        />
+      )}
     </div>
   );
 }
