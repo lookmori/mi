@@ -302,8 +302,7 @@ export default function UploadForm({ onUploadSuccess }: UploadFormProps) {
             </label>
             <input
               type="file"
-              webkitdirectory=""
-              directory=""
+              {...({ webkitdirectory: '', directory: '' } as any)}
               multiple
               onChange={handleFolderChange}
               disabled={uploading}
