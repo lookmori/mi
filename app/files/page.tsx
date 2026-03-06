@@ -82,22 +82,83 @@ export default function FilesPage() {
     setDeleteConfirm({ show: true, fileName });
   };
 
+  const handleBatchDelete = (fileNames: string[]) => {
+    setDeleteConfirm({ show: true, fileName: fileNames.join('|||') });
+  };
+
   const confirmDelete = async () => {
     const fileName = deleteConfirm.fileName;
     setDeleteConfirm({ show: false, fileName: '' });
 
-    try {
-      const res = await fetch(`/api/files?name=${encodeURIComponent(fileName)}`, {
-        method: 'DELETE',
-      });
+    // 检查是否是批量删除
+    if (fileName.includes('|||')) {
+      const fileNames = fileName.split('|||');
+      let successCount = 0;
+      let failCount = 0;
 
-      if (res.ok) {
-        fetchFiles();
-      } else {
-        alert('删除失败');
+      for (const name of fileNames) {
+        try {
+          const res = await fetch(`/api/files?name=${encodeURIComponent(name)}`, {
+            method: 'DELETE',
+          });
+
+          if (res.ok) {
+            successCount++;
+          } else {
+            failCount++;
+          }
+        } catch (error) {
+          failCount++;
+        }
       }
-    } catch (error) {
-      alert('网络错误');
+
+      if (successCount > 0) {
+        fetchFiles();
+      }
+
+      if (failCount > 0) {
+        alert(`删除完成：成功 ${successCount} 个，失败 ${failCount} 个`);
+      }
+    } else {
+      // 单个删除
+      try {
+        const res = await fetch(`/api/files?name=${encodeURIComponent(fileName)}`, {
+          method: 'DELETE',
+        });
+
+        if (res.ok) {
+          fetchFiles();
+        } else {
+          alert('删除失败');
+        }
+      } catch (error) {
+        alert('网络错误');
+      }
+    }
+  };
+
+  const handleBatchDownload = async (fileNames: string[]) => {
+    for (const fileName of fileNames) {
+      try {
+        const res = await fetch(`/api/download?name=${encodeURIComponent(fileName)}`);
+        
+        if (res.ok) {
+          const blob = await res.blob();
+          const url = window.URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = fileName.split('/').pop() || fileName;
+          document.body.appendChild(a);
+          a.click();
+          window.URL.revokeObjectURL(url);
+          document.body.removeChild(a);
+          
+          // 短暂延迟避免浏览器阻止多个下载
+          await new Promise(resolve => setTimeout(resolve, 300));
+        }
+      } catch (error) {
+        console.error(`下载 ${fileName} 失败:`, error);
+      }
     }
   };
 
@@ -225,6 +286,8 @@ export default function FilesPage() {
             onDownload={handleDownload}
             onPreview={handlePreview}
             onVideoPreview={handleVideoPreview}
+            onBatchDelete={handleBatchDelete}
+            onBatchDownload={handleBatchDownload}
           />
 
           {totalPages > 1 && (
@@ -321,7 +384,11 @@ export default function FilesPage() {
       {deleteConfirm.show && (
         <ConfirmDialog
           title="确认删除"
-          message={`确定要删除 "${deleteConfirm.fileName}" 吗？此操作无法撤销。`}
+          message={
+            deleteConfirm.fileName.includes('|||')
+              ? `确定要删除选中的 ${deleteConfirm.fileName.split('|||').length} 个文件吗？此操作无法撤销。`
+              : `确定要删除 "${deleteConfirm.fileName}" 吗？此操作无法撤销。`
+          }
           confirmText="删除"
           cancelText="取消"
           type="danger"

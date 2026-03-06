@@ -8,11 +8,14 @@ export async function GET() {
     const files: any[] = [];
 
     for await (const obj of stream) {
-      files.push({
-        name: obj.name,
-        size: obj.size,
-        lastModified: obj.lastModified,
-      });
+      // 过滤掉temp目录中的临时文件
+      if (!obj.name?.startsWith('temp/')) {
+        files.push({
+          name: obj.name,
+          size: obj.size,
+          lastModified: obj.lastModified,
+        });
+      }
     }
 
     return NextResponse.json({ files });

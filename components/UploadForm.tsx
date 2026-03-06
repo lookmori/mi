@@ -212,15 +212,19 @@ export default function UploadForm({ onUploadSuccess }: UploadFormProps) {
       ));
       return true;
     } catch (error: any) {
-      // 上传失败，清理临时文件
-      await fetch('/api/upload/multipart/abort', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
-          fileName: file.name,
-          totalParts: totalChunks
-        }),
-      }).catch(() => {});
+      // 上传失败，删除所有临时文件
+      try {
+        await fetch('/api/upload/multipart/abort', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ 
+            fileName: file.name,
+            totalParts: totalChunks
+          }),
+        });
+      } catch (abortError) {
+        console.error('清理临时文件失败:', abortError);
+      }
 
       throw error;
     }
@@ -244,23 +248,31 @@ export default function UploadForm({ onUploadSuccess }: UploadFormProps) {
     setShowUploadConfirm(false);
     setUploading(true);
 
-    // 逐个上传文件，每个成功后立即刷新
-    for (let index = 0; index < files.length; index++) {
-      const fileWithProgress = files[index];
-      
-      if (fileWithProgress.status === 'pending') {
+    // 并发上传所有文件，每个文件独立处理
+    const uploadPromises = files.map(async (fileWithProgress, index) => {
+      if (fileWithProgress.status !== 'pending') {
+        return;
+      }
+
+      try {
         const success = await uploadFileDirectly(fileWithProgress, index);
         
-        // 如果上传成功，立即刷新文件列表
+        // 如果上传成功，立即刷新文件列表并移除该文件
         if (success) {
           onUploadSuccess();
           
           // 短暂延迟后移除成功的文件
           await new Promise(resolve => setTimeout(resolve, 500));
-          setFiles(prev => prev.filter((_, i) => i !== index));
+          setFiles(prev => prev.filter((f) => f.file !== fileWithProgress.file));
         }
+      } catch (error) {
+        // 错误已在uploadFileDirectly中处理
+        console.error('文件上传失败:', fileWithProgress.file.name, error);
       }
-    }
+    });
+
+    // 等待所有上传完成
+    await Promise.allSettled(uploadPromises);
 
     setUploading(false);
     
