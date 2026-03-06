@@ -13,8 +13,8 @@
       "memory": 256
     },
     "app/api/upload/multipart/complete/route.ts": {
-      "maxDuration": 60,
-      "memory": 512
+      "maxDuration": 300,
+      "memory": 1024
     },
     "app/api/upload/multipart/abort/route.ts": {
       "maxDuration": 10,
